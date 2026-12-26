@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stickerarchief</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@800;900&display=swap" rel="stylesheet">
+<!--
+  STICKERDOOS — Physical / Digital
+  Concept: een levend archief van mijn stickerdoos — wat ik heb, waar het vandaan komt
+  en wat al geplakt is — dat zich gedraagt zoals de doos zelf:
+  niets wordt gebruikt, tenzij het dubbel is.
+
+  Regels:
+  1. Uniek = beschermd      → enkele stickers kan je bekijken, niet gebruiken
+  2. Dubbel = bruikbaar     → vind je het tweede exemplaar, dan komt er één vrij
+  3. Oudste onderaan        → de stapel is gelaagd in tijd, geen menu
+  4. Herkomst               → elke sticker draagt waar hij vandaan komt
+  5. De doos gaat dicht     → je opent eerst het deksel
+
+  Drie plekken:
+  DOOS       graven en bekijken; de oudste liggen onderaan
+  ARCHIEF    alle stickers op een rij, per status (enig / dubbel) en per stad
+  JOUW BLAD  de bezoeker kiest 9 favoriete stickers
+
+  EIGEN MATERIAAL:
+  - STICKERS: je eigen stickers. Gebruik foto's (png, transparant): img: 'stickers/hello.png'
+    twin = jaar waarin je het tweede exemplaar kreeg (weglaten = enig exemplaar)
+  - SURFACES: de spullen waar jij je dubbels op plakt. Eén per keer, met pijltjes.
+    Pas naam, kleur en verhouding (ratio) aan, of gebruik een foto: img: 'plekken/laptop.jpg'
+-->
+<style>
+  :root{
+    --u:100px;
+    --blue:#16233f;
+    --blue-2:#22325a;
+    --wall:#ece7df;
+    --paper:#faf8f3;
+    --ink:#1a1a1a;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --fg:var(--ink); --bg:var(--wall); --panel:rgba(236,231,223,.9);
+  }
+  body[data-view="doos"]{--fg:#efe9dd; --bg:var(--blue); --panel:rgba(11,18,38,.8)}
+  body[data-view="blad"], body[data-view="archief"]{--bg:var(--paper); --panel:rgba(250,248,243,.92)}
+  *{box-sizing:border-box}
+  html,body{
+    margin:0;height:100%;overflow:hidden;
+    background:var(--bg);color:var(--fg);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    -webkit-user-select:none;user-select:none;touch-action:none;
+  }
+
+  header{position:fixed;left:3vw;top:3.5dvh;z-index:5;color:var(--fg);pointer-events:none}
+  header nav{pointer-events:auto}
+  h1{font-family:'Inter Tight',ui-sans-serif,system-ui,sans-serif;font-size:clamp(30px,3.6vw,58px);font-weight:900;letter-spacing:-.04em;line-height:.88;margin:0}
+  .count{font:11px/1.6 var(--mono);text-transform:uppercase;letter-spacing:.08em;margin-top:12px;max-width:31vw}
+  nav{display:flex;gap:6px;margin-top:14px;flex-wrap:wrap}
+  nav button{
+    font:11px var(--mono);text-transform:uppercase;letter-spacing:.08em;
+    background:none;border:1px solid currentColor;color:inherit;border-radius:999px;
+    padding:7px 12px;cursor:pointer;
+  }
+  nav button[aria-current="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+
+  /* drie podia, elk schermvullend */
+  .stage{position:fixed;inset:0;z-index:2;display:none}
+  body[data-view="doos"] #box,
+  body[data-view="plak"] #plak,
+  body[data-view="blad"] #blad,
+  body[data-view="archief"] #archief{display:block}
+
+  #box{background:radial-gradient(ellipse at 55% 45%, #1d2e52 0%, var(--blue) 60%, #0d152c 100%);overflow:hidden}
+  #pile{position:absolute;inset:0}
+  /* het deksel: een blikken koekendoos van boven gezien */
+  #lid{
+    position:absolute;inset:0;z-index:100000;border:0;margin:0;cursor:pointer;
+    padding:36px;background:#0d152c;display:block;width:100%;height:100%;box-sizing:border-box;
+    transition:transform 1s cubic-bezier(.6,0,.2,1), opacity 1s ease;
+  }
+  #lid .tin{
+    position:relative;width:100%;height:100%;box-sizing:border-box;border-radius:34px;
+    background:radial-gradient(ellipse at 38% 30%, #22345f 0%, #182a50 45%, #121f3e 100%);
+    box-shadow:inset 0 0 0 2px #2a3d6b, inset 0 0 0 14px #15244a, inset 0 0 0 16px #2c4070,
+      inset 0 30px 60px rgba(255,255,255,.05), 0 30px 60px rgba(0,0,0,.45);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:40px;
+  }
+  #lid .bevel{
+    position:absolute;inset:44px;border-radius:22px;pointer-events:none;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.10), inset 0 -1px 0 rgba(0,0,0,.35), 0 1px 0 rgba(255,255,255,.06);
+  }
+  #lid .deboss{
+    position:relative;font-family:'Inter Tight',ui-sans-serif,system-ui,sans-serif;font-weight:900;
+    font-size:clamp(44px,11.5vw,148px);letter-spacing:-.045em;line-height:.9;color:#1d3060;
+    text-shadow:0 -2px 0 rgba(0,0,0,.45), 0 2px 0 rgba(120,150,220,.28);
+  }
+  #lid .openlabel{
+    position:relative;font:13px var(--mono);letter-spacing:.4em;text-transform:uppercase;
+    color:#a9b6d6;opacity:.37;padding:14px 20px;transition:opacity .3s;
+  }
+  #lid:hover .openlabel, #lid:focus-visible .openlabel{opacity:.75}
+  body.closed header h1{opacity:0}
+  header h1{transition:opacity .6s ease .3s}
+  #lid.open{transform:translateY(-100%);opacity:.6;pointer-events:none}
+
+  #out{
+    position:fixed;right:3vw;bottom:4dvh;width:min(30vw,380px);height:16dvh;z-index:4;
+    border:1.5px dashed rgba(239,233,221,.45);border-radius:16px;background:rgba(239,233,221,.04);
+    display:none;align-items:center;justify-content:center;text-align:center;
+    font:11px/1.6 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:rgba(239,233,221,.7);
+  }
+  #out.hot{background:rgba(239,233,221,.16);border-style:solid;color:#fff}
+
+  /* plakken */
+  #surfaces{position:absolute;left:35vw;right:3vw;top:4dvh;bottom:24dvh}
+  .surface{
+    position:absolute;display:none;overflow:hidden;border-radius:12px;
+    background-size:cover;background-position:center;
+    box-shadow:0 10px 30px rgba(0,0,0,.12), inset 0 0 0 1px rgba(0,0,0,.06);
+  }
+  .surfname{position:absolute;left:0;right:0;top:0;text-align:center;font:11px var(--mono);text-transform:uppercase;letter-spacing:.1em}
+  .arrow{
+    position:absolute;top:calc(50% + 15px);transform:translateY(-50%);z-index:3;
+    width:52px;height:52px;border-radius:50%;border:1px solid var(--ink);background:transparent;color:var(--ink);
+    font-size:20px;line-height:1;cursor:pointer;
+  }
+  .arrow.prev{left:0} .arrow.next{right:0}
+  .arrow:hover{background:var(--ink);color:var(--wall)}
+  .surface.in-right{animation:inR .45s cubic-bezier(.2,.8,.3,1)}
+  .surface.in-left{animation:inL .45s cubic-bezier(.2,.8,.3,1)}
+  @keyframes inR{from{transform:translateX(70px);opacity:0}}
+  @keyframes inL{from{transform:translateX(-70px);opacity:0}}
+  .surface.cutout{
+    border-radius:0;box-shadow:none;
+    -webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;
+  }
+  .surface.hot{outline:3px solid var(--ink);outline-offset:3px}
+  .surface .sticker{--k:.7}
+  #tray{
+    position:absolute;left:0;right:0;bottom:0;height:20dvh;
+    background:var(--blue);box-shadow: inset 0 20px 40px rgba(0,0,0,.4);
+    display:flex;align-items:center;gap:2%;padding:0 3vw 0 35vw;overflow:hidden;
+  }
+  #tray .label{
+    position:absolute;left:3vw;top:50%;transform:translateY(-50%);
+    font:10px/1.5 var(--mono);text-transform:uppercase;letter-spacing:.1em;color:rgba(255,255,255,.55);
+  }
+  #tray .sticker{position:relative;left:auto;top:auto;transform:rotate(var(--r));--k:.62;flex:none}
+  #tray .empty{font:11px var(--mono);color:rgba(255,255,255,.45);letter-spacing:.06em}
+
+  /* archief */
+  #archief{background:var(--paper)}
+  #arch{position:absolute;left:35vw;right:3vw;top:4dvh;bottom:3dvh;display:flex;flex-direction:column}
+  .filters{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+  #fStad{margin-bottom:20px}
+  .chip{font:11px var(--mono);text-transform:uppercase;letter-spacing:.06em;background:none;color:var(--ink);
+    border:1px solid rgba(0,0,0,.25);border-radius:999px;padding:6px 11px;cursor:pointer;white-space:nowrap}
+  .chip span{opacity:.45;margin-left:3px}
+  .chip:hover{border-color:var(--ink)}
+  .chip.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  .chip.on span{opacity:.7}
+  .agrid{flex:1;min-height:0;overflow-y:auto;touch-action:pan-y;display:grid;
+    grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:22px 16px;align-content:start;align-items:start;padding:2px 2px 30px;
+    -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 18px);mask-image:linear-gradient(to bottom, transparent 0, #000 18px)}
+  .ayear{grid-column:1/-1;display:flex;justify-content:space-between;margin-top:4px;padding-top:8px;
+    border-top:1px solid rgba(0,0,0,.18);font:11px var(--mono);letter-spacing:.1em;text-transform:uppercase}
+  .ayear span{opacity:.5}
+  .aitem{all:unset;display:block;min-width:0;cursor:pointer}
+  .aitem .thumb{aspect-ratio:1;display:flex;align-items:center;justify-content:center;padding:13%;
+    background:rgba(0,0,0,.04);border-radius:10px;transition:background .2s}
+  .aitem:hover .thumb{background:rgba(0,0,0,.08)}
+  .aitem.sel .thumb{outline:2px solid var(--ink);outline-offset:-2px}
+  .aitem img,.aitem svg{display:block;max-width:100%;max-height:100%;filter:drop-shadow(0 2px 2px rgba(0,0,0,.25))}
+  .aitem svg{width:100%}
+  .aitem .t{font-size:13px;font-weight:800;letter-spacing:-.01em;line-height:1.2;margin-top:8px}
+  .aitem .m{font:10px var(--mono);text-transform:uppercase;letter-spacing:.06em;opacity:.6;margin-top:3px}
+  .aitem .badge{display:inline-block;margin-top:6px;padding:3px 7px;border-radius:999px;border:1px solid rgba(0,0,0,.25);
+    font:9px var(--mono);text-transform:uppercase;letter-spacing:.06em}
+  .aitem .badge.dubbel{background:#ffd166;border-color:#ffd166}
+  .aitem .badge.opgeplakt{background:var(--blue);border-color:var(--blue);color:#efe9dd}
+  .aempty{font:12px var(--mono);opacity:.6}
+
+  /* jouw blad */
+  #blad{background:var(--paper)}
+  #slots{position:absolute;left:35vw;right:4vw;top:5dvh;bottom:5dvh;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:3%}
+  .slot{position:relative;border:1.5px dashed rgba(0,0,0,.22);border-radius:10px;display:flex;align-items:center;justify-content:center}
+  .slot .no{position:absolute;left:10px;top:8px;font:10px var(--mono);opacity:.45}
+  .slot .cap{position:absolute;left:0;right:0;bottom:8px;text-align:center;font:10px var(--mono);text-transform:uppercase;letter-spacing:.08em;opacity:.6}
+  .slot.filled{border-style:solid;border-color:rgba(0,0,0,.08);cursor:pointer}
+  .slot .sticker{position:relative;left:auto;top:auto;transform:rotate(var(--r));--k:.7;cursor:pointer}
+  .slot.new .sticker{animation:pressSlot .4s cubic-bezier(.2,.8,.3,1)}
+  @keyframes pressSlot{0%{transform:rotate(var(--r)) scale(1.2)}100%{transform:rotate(var(--r)) scale(1)}}
+
+  /* stickers */
+  .sticker{
+    position:absolute;transform:translate(-50%,-50%) rotate(var(--r));
+    filter:drop-shadow(0 2px 2px rgba(0,0,0,.35));
+    cursor:grab;touch-action:none;
+  }
+  .sticker svg,.sticker img{display:block;width:100%;height:auto;pointer-events:none}
+  .sticker.lifted{
+    transform:translate(-50%,-50%) rotate(var(--r)) scale(1.07);
+    filter:drop-shadow(0 18px 16px rgba(0,0,0,.35));cursor:grabbing;pointer-events:none;
+  }
+  .sticker.free{animation:breathe 1.8s ease-in-out infinite}
+  @keyframes breathe{50%{filter:drop-shadow(0 0 12px rgba(255,255,255,.95)) drop-shadow(0 2px 2px rgba(0,0,0,.3))}}
+  .sticker.stuck{cursor:pointer;filter:drop-shadow(0 1px 1px rgba(0,0,0,.22))}
+  .sticker.pressing{animation:press .4s cubic-bezier(.2,.8,.3,1)}
+  @keyframes press{
+    0%{transform:translate(-50%,-50%) rotate(var(--r)) scale(1.18);filter:drop-shadow(0 18px 16px rgba(0,0,0,.3))}
+    100%{transform:translate(-50%,-50%) rotate(var(--r)) scale(1)}
+  }
+
+  /* kaart: zwevend paneel */
+  #card{
+    position:fixed;left:3vw;bottom:4dvh;width:min(26vw,340px);z-index:7;font-size:14px;line-height:1.45;
+    background:var(--panel);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+    border-radius:14px;padding:16px 18px;color:var(--fg);transition:opacity .25s;
+    pointer-events:none;   /* klikken gaan door de kaart heen naar de stickers */
+  }
+  #card.peek{opacity:.12}
+  body[data-view="plak"] #card{bottom:calc(20dvh + 3dvh)}
+  body.dragging #card{opacity:0;pointer-events:none}
+  #card .meta{font:11px var(--mono);text-transform:uppercase;letter-spacing:.08em;opacity:.7}
+  #card .title{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0 6px}
+  #card p{margin:0 0 10px}
+  #card .status{font:12px/1.5 var(--mono);border-top:1px solid currentColor;padding-top:8px}
+  #card .actions{margin-top:10px;display:flex;gap:6px;flex-wrap:wrap}
+  #card .actions button{
+    pointer-events:auto;
+    font:11px var(--mono);text-transform:uppercase;letter-spacing:.08em;cursor:pointer;
+    background:var(--fg);color:var(--bg);border:0;border-radius:999px;padding:8px 13px;
+  }
+  #card.flash .status{animation:flash .5s}
+  #card.hidden{opacity:0;visibility:hidden}
+  header .count, header nav{transition:opacity .6s ease .3s}
+  body.closed header .count, body.closed header nav{opacity:0;pointer-events:none;transition:none}
+  @keyframes flash{0%{opacity:.2}100%{opacity:1}}
+
+  nav #reset{border:0;padding:7px 4px;text-decoration:underline;opacity:.5}
+  nav #reset:hover{opacity:1}
+
+  @media (max-width:700px){
+    header{left:5vw;top:2.5dvh}
+    h1{font-size:30px}
+    #lid{padding:12px}
+    #lid .tin{border-radius:24px;gap:24px}
+    #lid .bevel{inset:26px;border-radius:14px}
+    .count{margin-top:6px;font-size:10px;max-width:90vw}
+    nav{margin-top:8px}
+    nav button{padding:6px 10px;font-size:10px}
+    #card{left:3vw;right:3vw;width:auto;bottom:3dvh;font-size:13px;padding:12px 14px}
+    body[data-view="plak"] #card{bottom:calc(16dvh + 1.5dvh)}
+    #card .title{font-size:20px;margin:2px 0 2px}
+    #card p{margin-bottom:4px}
+    #card .actions{margin-top:6px}
+    #out{left:3vw;right:3vw;width:auto;height:13dvh;bottom:3dvh}
+    #surfaces{left:3vw;right:3vw;top:20dvh;bottom:19dvh}
+    #tray{height:16dvh;padding:0 4%}
+    .arrow{width:38px;height:38px;font-size:16px}
+    #tray .label{display:none}
+    #slots{left:4vw;right:4vw;top:19dvh;bottom:27dvh;gap:2.5%}
+    #arch{left:4vw;right:4vw;top:19dvh;bottom:27dvh}
+    #fStad{flex-wrap:nowrap;overflow-x:auto;touch-action:pan-x;margin-bottom:12px;padding-bottom:2px}
+    .chip{padding:5px 9px;font-size:10px}
+    .agrid{grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:16px 10px}
+    .slot .cap{display:none}
+  }
+</style>
+</head>
+<body data-view="doos" class="closed">
+
+<header>
+  <h1>Sticker&shy;archief</h1>
+  <div class="count" id="count"></div>
+  <nav>
+    <button data-v="doos" aria-current="true">Doos</button>
+    <button data-v="archief">Archief</button>
+    <button data-v="blad">Jouw blad</button>
+    <button id="reset">wis sporen</button>
+  </nav>
+</header>
+
+<div id="card"></div>
+
+<div id="box" class="stage">
+  <div id="pile"></div>
+  <button id="lid" aria-label="Open de doos">
+    <span class="tin">
+      <span class="bevel" aria-hidden="true"></span>
+      <span class="deboss" aria-hidden="true">Stickerarchief</span>
+      <span class="openlabel" aria-hidden="true">open</span>
+    </span>
+  </button>
+</div>
+
+<div id="plak" class="stage">
+  <div id="surfaces"></div>
+  <div id="tray"></div>
+</div>
+
+<div id="archief" class="stage">
+  <div id="arch">
+    <div class="filters" id="fStatus"></div>
+    <div class="filters" id="fStad"></div>
+    <div class="agrid" id="agrid"></div>
+  </div>
+</div>
+
+<div id="blad" class="stage">
+  <div id="slots"></div>
+</div>
+
+<div id="out">uit de doos<br>hier loslaten</div>
+
+<script>
+/* ---------- JOUW STICKERS ---------- */
+const STICKERS = [
+  // VUL IN per sticker:
+  //   year: jaar waarin je hem kreeg, bv. year:2019   (null = nog onbekend)
+  //   from: waar hij vandaan komt, bv. 'Gent'
+  //   note: jouw verhaal, tussen aanhalingstekens
+  //   twin: heb je hem dubbel? twin:true (zelfde laag) of het jaar van het tweede exemplaar, bv. twin:2023
+  //   size: grootte in de doos (1 = gewoon, kleiner = kleiner)
+  {id:'s01', label:"1000 Stickers Archive", year:2026, from:"Brussel", note:"Gevonden op stickerevent in Brussel.", img:'stickers/1000stickersarchive.webp', size:1.03},
+  {id:'s02', label:"AGO", year:2026, from:"Brussel", note:"Gevonden op stickerevent in Brussel.", img:'stickers/ago.webp', size:1.03},
+  {id:'s03', label:"Alpakas gegen Nazis", year:2023, from:"Berlijn", note:"Gevonden Möllers Köttbullar - Swedish Soul Food Berlin.", img:'stickers/alpakasgegennazis.webp', size:0.94},
+  {id:'s04', label:"Altercat Records", year:2023, from:"Berlijn", note:"Gevonden in een record shop in Berlijn.", img:'stickers/altercat.webp', size:1.04, twin:true},
+  {id:'s05', label:"Ben Zeno", year:2023, from:"Berlijn", note:"Gevonden in Markthalle Neun.", img:'stickers/benzeno.webp', size:0.94},
+  {id:'s06', label:"Berlin", year:2023, from:"Berlijn", note:"Gekocht in Berlijnse giftshop.", img:'stickers/berlin.webp', size:1.04},
+  {id:'s07', label:"Cara Pils", year:2022, from:"Gent", note:"Gekregen van een docent tijdens mijn studiejaren op KASK.", img:'stickers/carapils.webp', size:0.81},
+  {id:'s08', label:"Chasse Patat", year:2023, from:"Gent", note:"Sticker van een van de beste frituurs in Gent.", img:'stickers/chassepatat.webp', size:1.06, twin:true},
+  {id:'s09', label:"Chien Andalou", year:2026, from:"Brussel", note:"Gevonden op stickerevent in Brussel.", img:'stickers/chienandalou.webp', size:0.47, twin:true},
+  {id:'s10', label:"Cowboy Bebop", year:2023, from:"Gent", note:"Gekocht in de winkel Street.", img:'stickers/cowboybebop.webp', size:0.98},
+  {id:'s11', label:"Cute", year:2025, from:"Gent", note:"Gekregen van Yasmin.", img:'stickers/cute.webp', size:1.06},
+  {id:'s12', label:"Cypher", year:2025, from:"Antwerpen", note:"Lag op Us By Night.", img:'stickers/cypher.webp', size:1.05},
+  {id:'s13', label:"Drijfkracht Soundsystem", year:2024, from:"Gent", note:"Gekregen van drijfkracht op een dub.", img:'stickers/drijfkrachtsoundstystem.webp', size:1.04, twin:true},
+  {id:'s14', label:"Dwars", year:2022, from:"KASK Gent", note:"Stickers in de vorm van het nieuw aangelegde pad.", img:'stickers/dwars.webp', size:0.81},
+  {id:'s15', label:"Erez Club", year:2025, from:"Brussel", note:"Gevonden op stickerevent van 1000 Stickers.", img:'stickers/erezclub.webp', size:1.06},
+  {id:'s16', label:"Fat Cat", year:2024, from:"Gent", note:"Gevonden in de molotov.", img:'stickers/fatcat.webp', size:1.05, twin:true},
+  {id:'s17', label:"Full Circle", year:2022, from:"Gent", note:"Gevonden toen we een koffie gingen gaan drinken in de FullCircle.", img:'stickers/fullcircle.webp', size:1.04},
+  {id:'s18', label:"Good Old Times Tattoo", year:2023, from:"", note:"Ik weet niet meer waar ik die heb gevonden.", img:'stickers/goodoldtimestattoo.webp', size:1.06},
+  {id:'s19', label:"Jahmateur Hi-Power", year:2024, from:"Gent", note:"Gevonden in Chinastraat.", img:'stickers/jahmateur.webp', size:1.0},
+  {id:'s20', label:"Jazz Brak", year:2026, from:"Gent", note:"Gesigneerde Jazz Brak sticker op de album release in de Music Mania Gent.", img:'stickers/jazzbrak.webp', size:1.06},
+  {id:'s21', label:"Jeugdhuis Comma", year:2022, from:"Brugge", note:"Gevonden op de grond in jeugdhuiscomma.", img:'stickers/jeugdhuiscomma.webp', size:1.05},
+  {id:'s22', label:"KASK Cinema", year:2026, from:"Gent", note:"Gekregen van Lotte die een film was gaan kijken in KASKcinema.", img:'stickers/kaskcinema.webp', size:0.43, twin:true},
+  {id:'s23', label:"Keep Punching Joe", year:2025, from:"Brussel", note:"Gevonden op stickerevent van 1000 Stickers.", img:'stickers/keeppunchingjoe.webp', size:0.94},
+  {id:'s24', label:"Kidzuko · MF DOOM", year:2026, from:"Brussel", note:"Gekocht van de stickerartiest kidzuko.", img:'stickers/kidzukomfdoom.webp', size:0.99},
+  {id:'s25', label:"Kidzuko · MF DOOM II", year:2026, from:"Brussel", note:"Gekocht van de stickerartiest kidzuko.", img:'stickers/kidzukomfdoom2.webp', size:1.06},
+  {id:'s26', label:"Kiosk Radio", year:2026, from:"Brussel", note:"Gevonden bij KIOSKRADIO in Brussel toen ik Lina ging gaan bezoeken in haar hometown.", img:'stickers/kioskradio.webp', size:1.02, twin:true},
+  {id:'s27', label:"Koffiekan Theekan", year:2022, from:"Gent", note:"Eerste zelfgemaakte sticker met Lotte.", img:'stickers/koffiekan.webp', size:1.05, twin:true},
+  {id:'s28', label:"Lakus", year:2022, from:"Gent", note:"Gevonden in KASKcafe. Sticker van graffiti artiest lakus.", img:'stickers/lakus.webp', size:1.05},
+  {id:'s29', label:"Long Live Palestine", year:2025, from:"Brussel", note:"Gekregen van Lina en nog niet opgeplakt.", img:'stickers/longlivepalestine.webp', size:1.05},
+  {id:'s30', label:"Many Tentacles", year:2023, from:"Berlijn", note:"Gevonden in screenprint studio + shop in Berlijn.", img:'stickers/manytentacles.webp', size:0.95, twin:true},
+  {id:'s31', label:"Music Mania", year:2025, from:"Gent", note:"Sticker uit de music mania shop.", img:'stickers/musicmania.webp', size:1.06},
+  {id:'s32', label:"Niemand is illegaal", year:2023, from:"Gent", note:"Gevonden in de molotov.", img:'stickers/niemandisilligaal.webp', size:1.04},
+  {id:'s33', label:"Noir", year:2024, from:"Gent", note:"Gekregen van Lisa.", img:'stickers/noir.webp', size:1.03},
+  {id:'s34', label:"Olly", year:2025, from:"Brussel", note:"Gevonden op stickerevent van 1000 Stickers.", img:'stickers/olly.webp', size:1.01, twin:true},
+  {id:'s35', label:"Pannies Papier", year:2025, from:"Gent", note:"Gekocht van illustratrice.", img:'stickers/panniespapier.webp', size:1.05},
+  {id:'s36', label:"Pannies Papier · paddenstoel", year:2025, from:"Gent", note:"Gekocht van illustratrice.", img:'stickers/panniespapiermushroom.webp', size:0.43},
+  {id:'s37', label:"Ratatoe", year:null, from:"", note:"Gekregen van iemand.", img:'stickers/ratatoe.webp', size:0.91},
+  {id:'s38', label:"Rebel9", year:2026, from:"Antwerpen", note:"Gevonden bij het standje van Rebel9 op Us By Night.", img:'stickers/rebel9.webp', size:0.47},
+  {id:'s39', label:"Riq Online I", year:2026, from:"Brussel", note:"Gevonden op stickerevent.", img:'stickers/riqonline.webp', size:1.02, twin:true},
+  {id:'s40', label:"Riq Online II", year:2026, from:"Brussel", note:"Gevonden op stickerevent.", img:'stickers/riqonline2.webp', size:1.02},
+  {id:'s41', label:"Riq Online III", year:2026, from:"Brussel", note:"Gevonden op stickerevent.", img:'stickers/riqonline3.webp', size:0.96},
+  {id:'s42', label:"Roots Explosion Soundsystem", year:2024, from:"Brugge", note:"Gevonden op dub van roots explosion soundsystem.", img:'stickers/rootsexplosionsoundsystem.webp', size:1.03},
+  {id:'s43', label:"Safe 'n' Sound", year:null, from:"Geel", note:"Gevonden op festival.", img:'stickers/safensound.webp', size:0.93, twin:true},
+  {id:'s44', label:"Sonny Angel", year:2024, from:"Amerika", note:"Gekregen van pennevriendin.", img:'stickers/sonyangel.webp', size:0.83},
+  {id:'s45', label:"Swallowing Helmets", year:2024, from:"Gent", note:"Swallowing Helmets is een independent muzieklabel uit Brussel. Gekregen in het printlab van LUCA Gent.", img:'stickers/swallowinghelmets.webp', size:1.05},
+  {id:'s46', label:"The Super Silly Cat", year:null, from:"Nederland", note:"Gekregen van Henri.", img:'stickers/thesupersillycat.webp', size:1.07},
+  {id:'s47', label:"Igoboulfk", year:2025, from:"Brussel", note:"Gevonden op stickerevent in Brussel.", img:'stickers/igoboulfk.webp', size:0.83, twin:true},
+  {id:'s48', label:"Keep Punching Joe II", year:2026, from:"Brussel", note:"Gevonden op stickerevent in Brussel.", img:'stickers/keeppunchingjoe2.webp', size:1.06},
+  {id:'s49', label:"Cheff", year:2025, from:"Brussel", note:"Gevonden op stickerevent in Brussel en bij het 2e stickerevent nog een kunnen vinden.", img:'stickers/cheff.webp', size:0.48, twin:true},
+  {id:'s50', label:"Wawa", year:2025, from:"Brussel", note:"Gevonden op stickerevent in Brussel.", img:'stickers/wawa.webp', size:0.65, twin:true},
+  {id:'s51', label:"Minecraft", year:2026, from:"Gent", note:"Gekregen van Lina.", img:'stickers/minecraft.webp', size:0.45},
+  {id:'s52', label:"Vetman", year:2026, from:"Brussel", note:"Gevonden op stickerevent in Brussel.", img:'stickers/vetman.webp', size:0.82},
+];
+
+/* ---------- VOORLOPIGE AFBEELDINGEN van spullen (getekend, zitten in dit bestand) ----------
+   Vervang ze later door foto's van je eigen spullen, bv. img:'plekken/notitieboek.jpg' */
+const svgUrl = svg => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+const NOISE = (id, a) => `<filter id="${id}"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" stitchTiles="stitch"/>
+  <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 ${a} 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>`;
+const PLACEHOLDER = {
+  notitieboek: svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="840" viewBox="0 0 600 840">
+    <defs><linearGradient id="k" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d6b98f"/><stop offset="1" stop-color="#bf9a6a"/></linearGradient>${NOISE('n', .22)}</defs>
+    <rect width="600" height="840" fill="url(#k)"/>
+    <rect width="600" height="840" fill="#000" filter="url(#n)"/>
+    <rect width="30" height="840" fill="#000" opacity=".1"/>
+    <rect x="30" width="2" height="840" fill="#fff" opacity=".18"/>
+    <rect x="512" width="18" height="840" fill="#262626"/>
+    <rect x="515" width="3" height="840" fill="#fff" opacity=".18"/>
+  </svg>`),
+  laptop: svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="1450" height="1000" viewBox="0 0 1450 1000">
+    <defs><linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#dfe2e5"/><stop offset="1" stop-color="#b9bdc2"/></linearGradient>${NOISE('n', .06)}</defs>
+    <rect width="1450" height="1000" fill="url(#a)"/>
+    <rect width="1450" height="1000" fill="#000" filter="url(#n)"/>
+    <polygon points="0,0 520,0 0,620" fill="#fff" opacity=".16"/>
+    <rect x="6" y="6" width="1438" height="988" rx="34" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="3"/>
+    <rect x="0" y="972" width="1450" height="28" fill="#000" opacity=".08"/>
+  </svg>`),
+  drinkfles: svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="360" height="1000" viewBox="0 0 360 1000">
+    <defs><linearGradient id="b" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4b6d59"/><stop offset=".35" stop-color="#6a917a"/><stop offset="1" stop-color="#425f4e"/></linearGradient>
+    <linearGradient id="c" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1e1e1e"/><stop offset=".4" stop-color="#3a3a3a"/><stop offset="1" stop-color="#151515"/></linearGradient></defs>
+    <rect x="100" y="10" width="160" height="150" rx="26" fill="url(#c)"/>
+    <rect x="88" y="150" width="184" height="46" rx="10" fill="#c9ccd0"/>
+    <path d="M40 300 Q40 196 140 196 L220 196 Q320 196 320 300 L320 920 Q320 990 250 990 L110 990 Q40 990 40 920 Z" fill="url(#b)"/>
+    <rect x="86" y="260" width="22" height="660" rx="11" fill="#fff" opacity=".18"/>
+    <rect x="40" y="930" width="280" height="10" fill="#000" opacity=".1"/>
+  </svg>`),
+};
+
+/* ---------- JOUW SPULLEN: waar je dubbels op plakt ----------
+   Met foto:    img:'plekken/notitieboek.jpg'  (de verhouding komt uit de foto zelf)
+   Uitgeknipt:  img:'plekken/drinkfles.png', cutout:true  (png zonder achtergrond;
+                stickers blijven binnen de vorm van het voorwerp)
+   Zonder foto: ratio = breedte / hoogte van het echte voorwerp, color = kleur. */
+const SURFACES = [
+  {id:'notitieboek', name:'Notitieboek', img:'plekken/notebook.webp', cutout:true},
+  {id:'laptop',      name:'Laptop',      img:'plekken/laptop.png', cutout:true},
+  {id:'drinkfles',   name:'Drinkfles',   img:'plekken/drinkfles.png', cutout:true},
+];
+const SHEET_SIZE = 9;
+
+/* ---------- geheugen ---------- */
+const KEY = 'stickerdoos-v4';
+function load(){
+  try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.seen) return s; }catch(e){}
+  return {seen:{}, freed:{}, loose:[], stuck:[], sheet:[]};
+}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+let state = load();
+
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+const box = $('box'), pile = $('pile'), card = $('card'), tray = $('tray'), surfacesEl = $('surfaces'), slots = $('slots');
+const esc = t => String(t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const meta = (year, s) => `${year || 'jaar ?'} · ${s.from || 'herkomst ?'}`;
+const byId = Object.fromEntries(STICKERS.map(s => [s.id, s]));
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function star(points, ro, ri){
+  const out=[];
+  for(let i=0;i<points*2;i++){
+    const r = i%2 ? ri : ro, a = -Math.PI/2 + i*Math.PI/points;
+    out.push((50+r*Math.cos(a)).toFixed(1)+','+(50+r*Math.sin(a)).toFixed(1));
+  }
+  return out.join(' ');
+}
+function dims(s){ return s.shape==='pill' && !s.img ? [170,72] : [100,100]; }
+function shapeSVG(s){
+  const [w,h] = dims(s);
+  const a = `fill="${s.color}" stroke="#fff" stroke-width="7" stroke-linejoin="round"`;
+  let body;
+  switch(s.shape){
+    case 'circle': body = `<circle cx="50" cy="50" r="45" ${a}/>`; break;
+    case 'pill':   body = `<rect x="4" y="4" width="${w-8}" height="${h-8}" rx="${(h-8)/2}" ${a}/>`; break;
+    case 'hex':    body = `<polygon points="${star(3,46,46)}" ${a}/>`; break;
+    case 'burst':  body = `<polygon points="${star(14,47,38)}" ${a}/>`; break;
+    default:       body = `<rect x="5" y="5" width="90" height="90" rx="9" ${a}/>`;
+  }
+  const len = [...s.label].length;
+  let fs = Math.min(h*0.36, (w*0.74)/(len*0.62));
+  if(s.shape==='circle'||s.shape==='hex'||s.shape==='burst') fs *= 0.88;
+  return `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${body}
+    <text x="${w/2}" y="${h/2}" text-anchor="middle" dominant-baseline="central"
+      font-family="system-ui,-apple-system,Helvetica,Arial,sans-serif" font-weight="900"
+      font-size="${fs.toFixed(1)}" letter-spacing="-.5" fill="${s.ink}">${esc(s.label)}</text></svg>`;
+}
+function visual(s, r){
+  const el = document.createElement('div');
+  el.className = 'sticker';
+  el.innerHTML = s.img ? `<img src="${esc(s.img)}" alt="" draggable="false">` : shapeSVG(s);
+  const [w] = dims(s);
+  el.style.width = `calc(var(--u) * var(--k, 1) * ${(s.size*w/100).toFixed(2)})`;
+  el.style.setProperty('--r', r+'deg');
+  return el;
+}
+
+/* ---------- exemplaren: oudste onderaan ---------- */
+const copies = [];
+STICKERS.forEach((s,i) => {
+  copies.push({key:s.id+'a', base:s, year:s.year, i});
+  if(s.twin) copies.push({key:s.id+'b', base:s, year:(s.twin === true ? s.year : s.twin), i:i+0.5});
+});
+copies.sort((a,b) => (a.year||0)-(b.year||0) || a.i-b.i);
+const rng = mulberry32(20261211);
+const narrow = innerWidth <= 700;
+function blocked(x, y){   // laat de plek van titel en kaart vrij
+  if(narrow) return y < .24 || y > .74;
+  return (x < .4 && y < .36) || (x < .33 && y > .6);
+}
+copies.forEach((c,idx) => {
+  let tries = 0;
+  do{ c.fx = .06 + rng()*.88; c.fy = .08 + rng()*.86; }while(blocked(c.fx, c.fy) && ++tries < 40);
+  c.r = Math.round((rng()-.5)*50); c.z = idx+1;
+  c.el = visual(c.base, c.r); c.el._copy = c;
+});
+const copyByKey = Object.fromEntries(copies.map(c => [c.key, c]));
+let maxZ = copies.length;
+const surfName = id => (SURFACES.find(x => x.id === id) || {name:id}).name.toLowerCase();
+const pairs = STICKERS.filter(s => s.twin && !s.geplakt).length;   // dubbels die bezoekers nog kunnen vinden
+
+/* ---------- plaatsen ---------- */
+function resetEl(el){
+  el.classList.remove('lifted','pressing');
+  el.style.position = ''; el.style.transition = ''; el.style.zIndex = '';
+  el.style.left = ''; el.style.top = '';
+}
+function placeInPile(c){
+  resetEl(c.el); c.where = 'pile';
+  c.el.style.left = (c.fx*100)+'%'; c.el.style.top = (c.fy*100)+'%';
+  c.el.style.zIndex = c.z;
+  c.el.classList.toggle('free', state.freed[c.base.id] === c.key);
+  pile.appendChild(c.el);
+}
+function renderTray(){
+  tray.innerHTML = '<div class="label">uit de doos<br>sleep naar<br>een plek</div>';
+  const loose = state.loose.map(k => copyByKey[k]).filter(Boolean);
+  if(!loose.length){
+    tray.insertAdjacentHTML('beforeend', state.stuck.length
+      ? '<div class="empty">Alles is geplakt. Zoek meer dubbels in de doos.</div>'
+      : '<div class="empty">Nog niets uit de doos. Herken eerst een dubbel.</div>');
+  }
+  loose.forEach(c => { resetEl(c.el); c.el.classList.remove('free'); c.where = 'loose'; tray.appendChild(c.el); });
+}
+function placeOnSurface(c, st, animate){
+  const surf = document.querySelector(`.surface[data-id="${st.surface}"]`);
+  if(!surf) return false;
+  resetEl(c.el); c.where = 'stuck';
+  c.r = st.r; c.el.style.setProperty('--r', st.r+'deg');
+  c.el.className = 'sticker stuck' + (c.owner ? ' owner' : '') + (animate ? ' pressing' : '');
+  c.el.style.left = (st.x*100)+'%'; c.el.style.top = (st.y*100)+'%';
+  surf.appendChild(c.el);
+  return true;
+}
+
+SURFACES.forEach(s => {
+  const d = document.createElement('div');
+  d.className = 'surface'; d.dataset.id = s.id;
+  if(s.img){
+    d.style.background = `url("${s.img}") center/100% 100% no-repeat`;
+    // uitgeknipte png: stickers blijven binnen de vorm van het voorwerp
+    // (werkt via Live Server of online; bij dubbelklikken op het bestand toont hij gewoon de foto)
+    if(s.cutout && (location.protocol !== 'file:' || s.img.startsWith('data:'))){
+      d.classList.add('cutout');
+      const m = `url("${s.img}")`;
+      d.style.webkitMaskImage = m; d.style.maskImage = m;
+    }
+    // verhouding uit de foto zelf halen
+    const im = new Image();
+    im.onload = () => { if(!s.fixedRatio){ s.ratio = im.naturalWidth / im.naturalHeight; layoutSurface(); } };
+    im.src = s.img;
+  } else {
+    d.style.background = s.color;
+  }
+  surfacesEl.appendChild(d);
+});
+surfacesEl.insertAdjacentHTML('beforeend',
+  '<div class="surfname"></div><button class="arrow prev" aria-label="Vorige">←</button><button class="arrow next" aria-label="Volgende">→</button>');
+
+/* één voorwerp tegelijk, zo groot mogelijk */
+let surfIndex = 0;
+function layoutSurface(dir){
+  const r = surfacesEl.getBoundingClientRect();
+  if(!r.width) return;
+  const padX = innerWidth <= 700 ? 46 : 76, padTop = 34, padB = 4;
+  const W = r.width - padX*2, H = r.height - padTop - padB;
+  surfacesEl.querySelectorAll('.surface').forEach((d,i) => {
+    if(i !== surfIndex){ d.style.display = 'none'; return; }
+    const ratio = SURFACES[i].ratio || 1;
+    let w, h;
+    if(W/H > ratio){ h = H; w = H*ratio; } else { w = W; h = W/ratio; }
+    Object.assign(d.style, {display:'block', width:w+'px', height:h+'px',
+      left:(padX + (W-w)/2)+'px', top:(padTop + (H-h)/2)+'px'});
+    if(dir){ d.classList.remove('in-left','in-right'); void d.offsetWidth; d.classList.add(dir > 0 ? 'in-right' : 'in-left'); }
+  });
+  const s = SURFACES[surfIndex];
+  const own = STICKERS.filter(x => x.geplakt === s.id).length;
+  const vis = state.stuck.filter(x => x.surface === s.id).length;
+  const pad = v => String(v).padStart(2,'0');
+  surfacesEl.querySelector('.surfname').textContent =
+    `${pad(surfIndex+1)} / ${pad(SURFACES.length)} · ${s.name} · ${own} van mij` + (vis ? ` · ${vis} van jou` : '');
+}
+function go(dir){
+  surfIndex = (surfIndex + dir + SURFACES.length) % SURFACES.length;
+  layoutSurface(dir);
+}
+surfacesEl.querySelector('.prev').addEventListener('click', () => go(-1));
+surfacesEl.querySelector('.next').addEventListener('click', () => go(1));
+addEventListener('keydown', e => {
+  if(document.body.dataset.view !== 'plak') return;
+  if(e.key === 'ArrowRight') go(1);
+  if(e.key === 'ArrowLeft') go(-1);
+});
+/* vegen op gsm */
+let swipeX = null;
+surfacesEl.addEventListener('pointerdown', e => { if(e.target.closest('.surface')) swipeX = e.clientX; });
+addEventListener('pointerup', e => {
+  if(swipeX === null) return;
+  const dx = e.clientX - swipeX; swipeX = null;
+  if(Math.abs(dx) > 50 && !drag) go(dx < 0 ? 1 : -1);
+});
+
+const stuckKeys = new Set();
+/* mijn echte opgeplakte stickers (uit de lijst: geplakt:'laptop') */
+const ownRng = mulberry32(424242);
+STICKERS.forEach(s => {
+  if(!s.geplakt) return;
+  const c = copyByKey[s.id + (s.twin ? 'b' : 'a')];   // bij een dubbel hangt het tweede exemplaar, het eerste blijft gespaard
+  const [x, y] = s.plek || [.22 + ownRng()*.56, .18 + ownRng()*.64];
+  c.owner = true;
+  if(placeOnSurface(c, {surface:s.geplakt, x, y, r:Math.round((ownRng()-.5)*30)}, false)) stuckKeys.add(c.key);
+});
+/* wat bezoekers plakten (in hun eigen browser) */
+state.stuck = state.stuck.filter(st => copyByKey[st.key] && !copyByKey[st.key].owner);
+state.stuck.forEach(st => { const c = copyByKey[st.key]; if(placeOnSurface(c, st, false)) stuckKeys.add(st.key); });
+copies.forEach(c => { if(!stuckKeys.has(c.key) && !state.loose.includes(c.key)) placeInPile(c); });
+surfacesEl.addEventListener('click', e => {
+  const el = e.target.closest('.sticker.stuck');
+  if(!el || !el._copy) return;
+  const c = el._copy, where = surfName(el.closest('.surface').dataset.id);
+  showSticker(c.base, c.owner ? `Hangt op mijn ${where}.` : `Door jou geplakt op mijn ${where}.`, c.year);
+});
+renderTray();
+
+/* ---------- jouw blad ---------- */
+function renderSheet(fresh){
+  slots.innerHTML = '';
+  for(let i=0;i<SHEET_SIZE;i++){
+    const slot = document.createElement('div');
+    slot.className = 'slot';
+    const id = state.sheet[i];
+    slot.innerHTML = `<span class="no">${String(i+1).padStart(2,'0')}</span>`;
+    if(id && byId[id]){
+      const s = byId[id];
+      slot.classList.add('filled');
+      if(fresh === id) slot.classList.add('new');
+      slot.appendChild(visual(s, ((i*37)%17)-8));
+      slot.insertAdjacentHTML('beforeend', `<span class="cap">${esc(s.label)}${s.year ? ' · '+s.year : ''}</span>`);
+      slot.addEventListener('click', () => {
+        setCard(meta(s.year, s), s.label, s.note, 'Op jouw blad. Gespaard.',
+          [{label:'Leg terug in de doos', fn:() => { toggleSheet(id); bladIntro(); }}]);
+      });
+    }
+    slots.appendChild(slot);
+  }
+}
+function toggleSheet(id){
+  const i = state.sheet.indexOf(id);
+  if(i >= 0) state.sheet.splice(i,1);
+  else if(state.sheet.length < SHEET_SIZE) state.sheet.push(id);
+  save(); renderSheet(i < 0 ? id : null); updateCount();
+}
+
+/* ---------- kaart + teller ---------- */
+function setCard(meta, title, note, status, actions){
+  card.innerHTML = `<div class="meta">${esc(meta)}</div><div class="title">${esc(title)}</div>`
+    + (note ? `<p>${esc(note)}</p>` : '') + `<div class="status">${esc(status)}</div>`
+    + (actions && actions.length ? '<div class="actions"></div>' : '');
+  (actions||[]).forEach(a => {
+    const b = document.createElement('button'); b.textContent = a.label;
+    b.addEventListener('click', a.fn); card.querySelector('.actions').appendChild(b);
+  });
+  card.classList.remove('flash','hidden'); void card.offsetWidth; card.classList.add('flash');
+}
+function hideCard(){ card.classList.add('hidden'); }
+function updateCount(){
+  const twins = STICKERS.filter(s => s.twin).length;
+  const owned = STICKERS.filter(s => s.geplakt).length;
+  const cities = new Set(STICKERS.map(s => s.from).filter(Boolean)).size;
+  $('count').textContent = `${STICKERS.length} stickers · ${twins} dubbel · ${cities} steden`;
+}
+function doosIntro(){
+  // geen uitleg in de doos: het kaartje verschijnt pas als je op een sticker tikt
+  hideCard();
+}
+function plakIntro(){
+  const owned = STICKERS.filter(s => s.geplakt).length;
+  setCard('plakken', 'Plakken.', 'Mijn dubbels plak ik op mijn spullen. Hier zie je waar ze hangen. Vond je zelf een dubbel in de doos? Sleep hem uit de bak erbij.',
+    `${owned} van mij · ${state.stuck.length} van jou · ${state.loose.length} los. Wat vastzit, blijft zitten.`);
+}
+function bladIntro(){
+  const n = state.sheet.length;
+  setCard('jouw blad', 'Sparen.', 'Kies jouw favoriete stickers. Tik in de doos of het archief op een sticker en kies "spaar".',
+    n >= SHEET_SIZE ? 'Jouw blad is vol. Leg er een terug om een andere te kiezen.' : `${n}/${SHEET_SIZE} plekken gebruikt.`);
+}
+
+/* ---------- regels ---------- */
+function statusFor(c){
+  const s = c.base;
+  if(!s.twin) return 'Enig exemplaar. Dit spaar ik: hij blijft in de doos.';
+  if(s.geplakt) return `Hiervan had ik er twee. De andere hangt op mijn ${surfName(s.geplakt)}.`;
+  return 'Hiervan heb ik er twee. Het andere exemplaar ligt ergens in de doos.';
+}
+function sheetAction(s){
+  if(state.sheet.includes(s.id)) return [{label:'Van jouw blad halen', fn:() => { toggleSheet(s.id); showSticker(s, 'Teruggelegd.'); }}];
+  if(state.sheet.length >= SHEET_SIZE) return [];
+  return [{label:`Spaar op jouw blad (${state.sheet.length+1}/${SHEET_SIZE})`, fn:() => { toggleSheet(s.id); showSticker(s, 'Op jouw blad gezet.'); }}];
+}
+function showSticker(s, status, year){
+  setCard(meta(year || s.year, s), s.label, s.note, status, sheetAction(s));
+}
+function tap(c){
+  const s = c.base;
+  state.seen[c.key] = true;
+  let status = statusFor(c);
+  if(s.twin && !s.geplakt && state.seen[s.id + (c.key.endsWith('a') ? 'b' : 'a')]){
+    status = 'Allebei gevonden. Eén ervan mag ooit opgeplakt worden, de andere blijft gespaard.';
+  }
+  save(); updateCount();
+  showSticker(s, status, c.year);
+}
+function inOut(x, y){
+  return false;   // er is geen 'uit de doos' meer: slepen = graven
+  const o = $('out').getBoundingClientRect();
+  return o.width > 0 && x > o.left && x < o.right && y > o.top && y < o.bottom;
+}
+function canUse(c){ return state.freed[c.base.id] === c.key; }
+
+/* ---------- slepen ---------- */
+let drag = null, opened = false;
+
+function press(e, from){
+  const el = e.target.closest('.sticker');
+  if(!el || !el._copy) return;
+  if(from === 'pile' && !opened) return;
+  e.preventDefault();
+  drag = {el, c:el._copy, from, sx:e.clientX, sy:e.clientY, moved:false, ox:0, oy:0};
+  addEventListener('pointermove', onMove);
+  addEventListener('pointerup', onUp);
+  addEventListener('pointercancel', onUp);
+}
+pile.addEventListener('pointerdown', e => press(e, 'pile'));
+tray.addEventListener('pointerdown', e => press(e, 'tray'));
+
+let hot = null;
+function onMove(e){
+  if(!drag) return;
+  if(!drag.moved){
+    if(Math.hypot(e.clientX-drag.sx, e.clientY-drag.sy) < 6) return;
+    drag.moved = true;
+    const r = drag.el.getBoundingClientRect();
+    const cx = r.left + r.width/2, cy = r.top + r.height/2;
+    drag.ox = drag.sx - cx; drag.oy = drag.sy - cy;
+    drag.el.classList.add('lifted');
+    document.body.classList.add('dragging');
+    drag.el.style.position = 'fixed'; drag.el.style.zIndex = 200000;
+    drag.el.style.left = cx+'px'; drag.el.style.top = cy+'px';
+    document.body.appendChild(drag.el);
+  }
+  const x = e.clientX - drag.ox, y = e.clientY - drag.oy;
+  drag.el.style.left = x+'px'; drag.el.style.top = y+'px';
+  if(drag.from === 'pile'){
+    const o = $('out'), on = inOut(x, y);
+    o.classList.toggle('hot', on);
+    o.innerHTML = on && !canUse(drag.c) ? 'deze blijft<br>in de doos' : 'uit de doos<br>hier loslaten';
+  }
+  if(drag.from === 'tray'){
+    const s = document.elementFromPoint(x, y)?.closest('.surface') || null;
+    if(s !== hot){ hot?.classList.remove('hot'); s?.classList.add('hot'); hot = s; }
+  }
+}
+function onUp(e){
+  removeEventListener('pointermove', onMove);
+  removeEventListener('pointerup', onUp);
+  removeEventListener('pointercancel', onUp);
+  hot?.classList.remove('hot'); hot = null;
+  if(!drag) return;
+  const d = drag; drag = null;
+  const finish = () => { document.body.classList.remove('dragging'); $('out').classList.remove('hot'); };
+  if(!d.moved){
+    finish();
+    if(d.from === 'pile') tap(d.c);
+    else showSticker(d.c.base, 'Los, uit de doos. Sleep hem op een plek.', d.c.year);
+    return;
+  }
+  const x = e.clientX - d.ox, y = e.clientY - d.oy;
+  d.from === 'pile' ? dropFromPile(d.c, x, y) : dropFromTray(d.c, x, y);
+  finish();
+}
+
+function dropFromPile(c, cx, cy){
+  const b = box.getBoundingClientRect();
+  if(!inOut(cx, cy)){
+    c.fx = Math.min(.97, Math.max(.03, (cx-b.left)/b.width));
+    c.fy = Math.min(.97, Math.max(.03, (cy-b.top)/b.height));
+    c.z = ++maxZ;
+    placeInPile(c);
+    return;
+  }
+  if(canUse(c)){
+    state.loose.push(c.key); save();
+    renderTray(); updateCount();
+    setCard(meta(c.year, c.base), c.base.label, null, 'Uit de doos. Ga naar Plakken om hem ergens op te plakken.',
+      [{label:'Naar plakken', fn:() => setView('plak')}]);
+    return;
+  }
+  const tx = b.left + c.fx*b.width, ty = b.top + c.fy*b.height;
+  c.el.style.transition = 'left .5s cubic-bezier(.3,1.35,.5,1), top .5s cubic-bezier(.3,1.35,.5,1)';
+  c.el.style.left = tx+'px'; c.el.style.top = ty+'px';
+  setTimeout(() => placeInPile(c), 520);
+  const s = c.base;
+  let msg = 'Enig exemplaar. Blijft in de doos.';
+  if(s.twin) msg = (s.geplakt || state.freed[s.id]) ? 'Spaarexemplaar. Blijft in de doos.' : 'Nog geen dubbel gevonden. Deze blijft in de doos.';
+  showSticker(s, msg, c.year);
+}
+
+function dropFromTray(c, cx, cy){
+  const surf = document.elementFromPoint(cx, cy)?.closest('.surface');
+  if(!surf){ renderTray(); return; }
+  const r = surf.getBoundingClientRect();
+  const st = {key:c.key, surface:surf.dataset.id, x:(cx-r.left)/r.width, y:(cy-r.top)/r.height, r:c.r};
+  state.loose = state.loose.filter(k => k !== c.key);
+  state.stuck.push(st); save();
+  placeOnSurface(c, st, true);
+  renderTray(); updateCount(); layoutSurface();
+  const name = SURFACES.find(s => s.id === st.surface).name.toLowerCase();
+  setCard(meta(c.year, c.base), c.base.label, null, `Geplakt op mijn ${name}. Hij blijft zitten. Het andere exemplaar blijft gespaard in de doos.`);
+}
+
+/* ---------- archief ---------- */
+let fStatus = 'alles', fStad = null, archSel = null;
+const STATUSES = [['alles','Alles'], ['dubbel','Dubbel'], ['enig','Enig exemplaar']];
+const statusOf = s => s.geplakt ? 'opgeplakt' : s.twin ? 'dubbel' : 'enig';
+const badgeOf = s => s.geplakt ? `opgeplakt · ${surfName(s.geplakt)}` : s.twin ? 'dubbel' : 'enig exemplaar';
+const match = (s, k) => k === 'alles' || (k === 'dubbel' && s.twin) || (k === 'opgeplakt' && s.geplakt) || (k === 'enig' && !s.twin && !s.geplakt);
+const cityOf = s => s.from || 'onbekend';
+function archStatus(s){
+  if(s.geplakt) return `Hangt op mijn ${surfName(s.geplakt)}.` + (s.twin ? ' Het andere exemplaar zit nog in de doos.' : '');
+  if(s.twin) return 'Dubbel. Eén exemplaar mag ooit opgeplakt worden.';
+  return 'Enig exemplaar. Dit spaar ik.';
+}
+function chip(label, n, on, fn){
+  const b = document.createElement('button');
+  b.className = 'chip' + (on ? ' on' : '');
+  b.innerHTML = `${esc(label)}<span>${n}</span>`;
+  b.addEventListener('click', fn);
+  return b;
+}
+function renderArchive(){
+  const fs = $('fStatus'), fc = $('fStad'), g = $('agrid');
+  const inStad = s => !fStad || cityOf(s) === fStad;
+  fs.innerHTML = ''; fc.innerHTML = '';
+  STATUSES.forEach(([k, l]) => fs.appendChild(chip(l, STICKERS.filter(s => inStad(s) && match(s, k)).length, fStatus === k, () => { fStatus = k; renderArchive(); })));
+  const cities = {};
+  STICKERS.forEach(s => { if(match(s, fStatus)) cities[cityOf(s)] = (cities[cityOf(s)] || 0) + 1; });
+  fc.appendChild(chip('Alle steden', STICKERS.filter(s => match(s, fStatus)).length, !fStad, () => { fStad = null; renderArchive(); }));
+  Object.entries(cities)
+    .sort((a,b) => (a[0]==='onbekend') - (b[0]==='onbekend') || b[1]-a[1] || a[0].localeCompare(b[0]))
+    .forEach(([c, n]) => fc.appendChild(chip(c, n, fStad === c, () => { fStad = fStad === c ? null : c; renderArchive(); })));
+
+  const list = STICKERS.filter(s => inStad(s) && match(s, fStatus))
+    .sort((a,b) => (b.year||0) - (a.year||0) || a.label.localeCompare(b.label));
+  g.innerHTML = '';
+  let cur;
+  list.forEach(s => {
+    const y = s.year || 'jaar ?';
+    if(y !== cur){
+      cur = y;
+      g.insertAdjacentHTML('beforeend', `<div class="ayear">${y}<span>${list.filter(x => (x.year || 'jaar ?') === y).length}</span></div>`);
+    }
+    const it = document.createElement('button');
+    it.className = 'aitem' + (archSel === s.id ? ' sel' : '');
+    it.innerHTML = `<div class="thumb">${s.img ? `<img src="${esc(s.img)}" alt="" loading="lazy" draggable="false">` : shapeSVG(s)}</div>
+      <div class="t">${esc(s.label)}</div><div class="m">${esc(s.from || 'herkomst ?')}</div>
+      <div class="badge ${statusOf(s)}">${esc(badgeOf(s))}</div>`;
+    it.addEventListener('click', () => {
+      archSel = s.id;
+      g.querySelectorAll('.aitem.sel').forEach(x => x.classList.remove('sel'));
+      it.classList.add('sel');
+      showSticker(s, archStatus(s));
+    });
+    g.appendChild(it);
+  });
+  if(!list.length) g.innerHTML = '<div class="aempty">Geen stickers met deze keuze.</div>';
+  setCard('archief', 'Archief.', 'Alle stickers uit mijn groeiende stickercollectie.',
+    `${list.length} van ${STICKERS.length} stickers.`);
+}
+
+/* ---------- navigatie ---------- */
+function setView(v){
+  document.body.dataset.view = v;
+  document.querySelectorAll('nav button[data-v]').forEach(b => b.setAttribute('aria-current', b.dataset.v === v));
+  setU();
+  if(v === 'doos') doosIntro();
+  if(v === 'plak'){ layoutSurface(); plakIntro(); }
+  if(v === 'blad'){ renderSheet(); bladIntro(); }
+  if(v === 'archief') renderArchive();
+}
+document.querySelectorAll('nav button[data-v]').forEach(b => b.addEventListener('click', () => setView(b.dataset.v)));
+
+/* kaart wordt doorzichtig als de muis erover komt, zodat je ziet wat eronder ligt */
+addEventListener('pointermove', e => {
+  if(e.pointerType !== 'mouse') return;
+  const r = card.getBoundingClientRect();
+  const over = !drag && e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom
+    && !e.target.closest('#card .actions');
+  card.classList.toggle('peek', over);
+});
+
+$('lid').addEventListener('click', () => { $('lid').classList.add('open'); document.body.classList.remove('closed'); opened = true; doosIntro(); });
+
+/* ---------- maat ---------- */
+function setU(){
+  document.documentElement.style.setProperty('--u', Math.round(Math.min(innerWidth, innerHeight)*0.2)+'px');
+}
+addEventListener('resize', () => { setU(); layoutSurface(); });
+
+$('reset').addEventListener('click', () => {
+  try{ localStorage.removeItem(KEY); }catch(e){}
+  location.reload();
+});
+
+setU();
+renderSheet();
+updateCount();
+doosIntro();
+</script>
+</body>
+</html>
